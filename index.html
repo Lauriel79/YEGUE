@@ -246,6 +246,10 @@ function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((
 const KEY=new Map(),LL=[],P=[],ADJ=[];
 function node(c){const k=c[0]+','+c[1];let i=KEY.get(k);if(i===undefined){i=LL.length;KEY.set(k,i);LL.push(c);P.push(xy(c[0],c[1]));ADJ.push([])}return i}
 for(const r of DATA.roads){for(let j=1;j<r.c.length;j++){const a=node(r.c[j-1]),b=node(r.c[j]),l=d2(P[a],P[b]);ADJ[a].push([b,l,r.t]);ADJ[b].push([a,l,r.t])}}
+/* street maps are drawn for cars: sidewalks, plaza edges and corners often stop a few metres short of each other.
+   A person on foot just crosses, so join any two points closer than 10 m (a short crossing) */
+{const R=10,g=new Map();P.forEach((p,i)=>{const k=Math.floor(p[0]/R)+','+Math.floor(p[1]/R);(g.get(k)||g.set(k,[]).get(k)).push(i)});
+ P.forEach((p,i)=>{const cx=Math.floor(p[0]/R),cy=Math.floor(p[1]/R);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const j of g.get((cx+dx)+','+(cy+dy))||[]){if(j<=i)continue;const d=d2(p,P[j]);if(d<R&&!ADJ[i].some(e=>e[0]===j)){ADJ[i].push([j,d*1.2,'crossing']);ADJ[j].push([i,d*1.2,'crossing'])}}})}
 /* keep the biggest connected piece so every route can be walked */
 const comp=new Int32Array(LL.length).fill(-1);let best=-1,bestN=0;
 for(let s=0,c=0;s<LL.length;s++){if(comp[s]>=0)continue;let n=0;const st=[s];comp[s]=c;while(st.length){const u=st.pop();n++;for(const[v]of ADJ[u])if(comp[v]<0){comp[v]=c;st.push(v)}}if(n>bestN){bestN=n;best=c}c++}
@@ -270,9 +274,9 @@ const prio=()=>{const p=S.contacts.filter(c=>c.pr);return p.length?p:S.contacts}
 const nameList=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
 const clock=d=>d.toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'});
 const R={};
-/* walking network: wide, lit, busy avenues are preferred (more people around, simpler to follow);
-   back lanes, service alleys and stairs cost more, so the safe route stays straight and easy */
-const TF={primary:.7,trunk:.75,secondary:.62,pedestrian:.8,tertiary:.9,living_street:.95,residential:1,unclassified:1,footway:1,path:1.1,service:1.4,steps:1.4};
+/* walking network: distance comes first; lit, busy avenues get only a small edge (more people around),
+   service alleys and stairs a small extra cost */
+const TF={primary:.95,trunk:.95,secondary:.95,pedestrian:.95,tertiary:1,living_street:1,residential:1,unclassified:1,footway:1,path:1.05,crossing:1,service:1.15,steps:1.2};
 const SPEED={walk:1.25};
 const BLOCK=30; /* metres: the safe route never passes closer than this to any report on the map */
 const distPath=(p,path)=>{let m=Infinity;for(let i=1;i<path.length;i++)m=Math.min(m,segDist(p,P[path[i-1]],P[path[i]]));return m};
