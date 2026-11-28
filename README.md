@@ -1,4 +1,4 @@
-# Llegué
+# Yegué
 
 Prototipo de una app de seguridad para quien camina sola hacia el paradero. Funciona en el navegador, sin instalar nada.
 

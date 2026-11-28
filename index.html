@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>img{max-width:100%}[hidden]{display:none!important}</style></head><body>
-<title>Llegué</title>
+<title>Yegué</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap">
 <style>
 /* LAYOUT: device left, short presenter guide right; on phones the app fills the screen.
@@ -150,7 +150,7 @@ nav button[aria-current=page]{color:#6D28D9;font-weight:700;background:#F3ECFA}
 <button class="side" id="side" aria-label="Botón lateral: presiona 2 veces para enviar alerta SOS"></button>
 <p class="side-label">Botón lateral: presiona 2 veces</p>
 <div class="app" id="app">
- <div class="top"><div class="logo">Llegu<i>é</i></div><button class="sos" id="sos" aria-label="SOS: toca 2 veces para enviar alerta">SOS</button></div>
+ <div class="top"><div class="logo">Yegu<i>é</i></div><button class="sos" id="sos" aria-label="SOS: toca 2 veces para enviar alerta">SOS</button></div>
  <main>
   <section class="screen on" id="s-mapa" aria-label="Mapa">
    <h2>Reportes cerca de ti</h2>
@@ -209,12 +209,12 @@ nav button[aria-current=page]{color:#6D28D9;font-weight:700;background:#F3ECFA}
 </div>
 </div>
 <div class="guide">
- <h1>Prototipo de Llegué</h1>
+ <h1>Prototipo de Yegué</h1>
  <p>Así funciona la app en el trayecto de Camila hacia el paradero.</p>
  <ol>
   <li><b>Mapa:</b> calles reales del Cercado de Lima. Cambia la hora y mira cómo cambian los reportes.</li>
   <li><b>Reportar:</b> elige una situación y envíala en segundos.</li>
-  <li><b>Ruta:</b> Llegué calcula sobre las calles reales la ruta más rápida y la que evita los reportes. Toca el mapa para cambiar el destino.</li>
+  <li><b>Ruta:</b> Yegué calcula sobre las calles reales la ruta más rápida y la que evita los reportes. Toca el mapa para cambiar el destino.</li>
   <li><b>SOS:</b> presiona 2 veces el botón lateral (o toca 2 veces SOS). La grabación arranca al instante y se ve en vivo: duración, nivel de sonido y transcripción.</li>
  </ol>
  <p class="note">Las calles son reales (OpenStreetMap); los reportes, la ubicación de Camila y los contactos son de ejemplo. La grabación usa tu micrófono de verdad cuando el navegador lo permite: dentro de Claude transcribe en vivo lo que se dice; abierta como archivo en Chrome, además graba el audio y puedes escucharlo. No envía mensajes ni hace llamadas reales.</p>
@@ -270,14 +270,16 @@ const prio=()=>{const p=S.contacts.filter(c=>c.pr);return p.length?p:S.contacts}
 const nameList=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
 const clock=d=>d.toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'});
 const R={};
-/* walking / running network: sidewalks, footpaths and plazas are preferred, big avenues cost a bit more */
-const TF={footway:.85,path:.85,pedestrian:.85,living_street:.9,service:1,residential:1,unclassified:1,tertiary:1.05,secondary:1.1,primary:1.25,trunk:1.3};
-const SPEED={walk:1.25,run:2.6};
-const BLOCK=40; /* metres: the safe route never comes closer than this to any report on the map */
+/* walking network: wide, lit, busy avenues are preferred (more people around, simpler to follow);
+   back lanes, service alleys and stairs cost more, so the safe route stays straight and easy */
+const TF={primary:.7,trunk:.75,secondary:.62,pedestrian:.8,tertiary:.9,living_street:.95,residential:1,unclassified:1,footway:1,path:1.1,service:1.4,steps:1.4};
+const SPEED={walk:1.25};
+const BLOCK=30; /* metres: the safe route never passes closer than this to any report on the map */
+const distPath=(p,path)=>{let m=Infinity;for(let i=1;i<path.length;i++)m=Math.min(m,segDist(p,P[path[i-1]],P[path[i]]));return m};
 function blocked(a,b,list=visible()){for(const r of list)if(segDist(r.p,a,b)<BLOCK)return true;return false}
 function computeRoutes(){
- const run=S.mode=='run',tf=t=>t=='steps'?(run?2.5:1.1):(TF[t]??1);
- R.fast=dijkstra(ORIG,DEST,(u,v,l,t)=>t=='steps'&&run?l*1.5:l)||[ORIG];
+ const tf=t=>TF[t]??1;
+ R.fast=dijkstra(ORIG,DEST,(u,v,l)=>l)||[ORIG];
  const ends=new Set([ORIG,DEST]);
  R.soft=false;
  R.safe=dijkstra(ORIG,DEST,(u,v,l,t)=>!ends.has(u)&&!ends.has(v)&&blocked(P[u],P[v])?Infinity:l*tf(t));
@@ -292,14 +294,18 @@ function seedReports(){
  /* put three night reports on the direct walk, only where a fully safe detour still exists */
  const want=[['Poca iluminación','lugar',['noche'],14],['Acoso (piropos, silbidos)','violencia',['manana','tarde','noche'],23],['Seguimiento','violencia',['noche'],6]];
  const ends=new Set([ORIG,DEST]),on=[];
+ /* the natural walking route along the avenues stays clear: reports only go where it doesn't pass */
+ const base=dijkstra(ORIG,DEST,(u,v,l,t)=>l*(TF[t]??1))||f;
+ const clear=p=>distPath(p,base)>BLOCK+20&&d2(p,P[ORIG])>BLOCK+10&&d2(p,P[DEST])>BLOCK+10;
  for(const fr of[.15,.25,.35,.45,.55,.65,.75,.85]){if(on.length==want.length)break;
   const w=want[on.length],cand=mk(along(f,fr),...w),list=on.concat(cand);
-  if(list.some(r=>d2(r.p,P[ORIG])<BLOCK+10||d2(r.p,P[DEST])<BLOCK+10))continue;
+  if(!clear(cand.p))continue;
   if(dijkstra(ORIG,DEST,(u,v,l)=>!ends.has(u)&&!ends.has(v)&&blocked(P[u],P[v],list)?Infinity:l))on.push(cand)}
  /* the rest go on nearby streets, again only where they leave a safe way through */
  const o=P[ORIG];
  for(const[dx,dy]of[[-130,90],[90,-150],[-200,-60],[160,140],[-60,220],[240,-40]]){if(on.length==want.length)break;
   const cand=mk([o[0]+dx,o[1]+dy],...want[on.length]),list=on.concat(cand);
+  if(!clear(cand.p))continue;
   if(dijkstra(ORIG,DEST,(u,v,l)=>!ends.has(u)&&!ends.has(v)&&blocked(P[u],P[v],list)?Infinity:l))on.push(cand)}
  S.reports=[...on,
   mk(off(250,-190),'Lugar solitario','lugar',['manana'],5),
@@ -381,12 +387,12 @@ function render(){
  const rows=same?[['safe','Ruta segura y directa','La más directa ya evita todos los reportes de esta hora.',R.safeL,R.safeN,'#6D28D9']]:[['safe','Ruta segura',safeNote,R.safeL,R.safeN,'#6D28D9'],['fast','Más directa','Pasa cerca de reportes.',R.fastL,R.fastN,'#7E7389']];
  if(same)S.route='safe';
  const verb=S.mode=='run'?'corriendo':'caminando';
- const modes=`<div class="chips" role="group" aria-label="Cómo vas">${[['walk','Caminando'],['run','Corriendo']].map(([k,l])=>`<button class="chip" data-mode="${k}" aria-pressed="${S.mode==k}">${l}</button>`).join('')}<span class="muted" style="align-self:center">${S.mode=='run'?'ritmo '+pace()+' min/km':'paso tranquilo · 4,5 km/h'}</span></div>`;
+ const modes='';
  $('#routes').innerHTML=S.trip?'':modes+rows.map(([k,t,x,l,n,c])=>`<button class="card route" data-r="${k}" aria-pressed="${S.route==k}"><span class="swatch" style="background:${c}"></span><span><b>${t}</b><br><span class="muted">${mins(l)} min ${verb} · ${Math.round(l)} m · ${n} ${n==1?'reporte':'reportes'} cerca a esta hora (${band})${x?'<br>'+x:''}</span></span></button>`).join('')+`<button class="btn" id="go">Iniciar trayecto</button>`;
  $('#trip').innerHTML=S.trip?`<div class="card"><h3>Trayecto en curso</h3><p class="eta" id="tripEta"></p><p class="muted" id="tripSub" style="margin:0"></p><div class="bar"><i id="tripBar"></i></div>
   ${S.trip.to.length?`<div class="wa"><b>✓ WhatsApp enviado automáticamente</b><span class="muted">A ${esc(nameList(S.trip.to))} (contactos prioritarios) · ${S.trip.at}</span><div class="bubble">${esc(S.trip.msg)}</div><a class="btn ghost" style="margin-top:8px;min-height:44px;padding:11px" href="https://wa.me/?text=${encodeURIComponent(S.trip.msg)}" target="_blank" rel="noopener">Ver el mensaje en WhatsApp</a></div>`:'<p class="muted">Agrega contactos para que reciban tu ubicación.</p>'}
-  <p class="muted">Tu ubicación se comparte en vivo hasta que toques «Llegué». En este prototipo el envío es simulado.</p>
-  <div class="row"><button class="btn" id="arrived">Llegué</button><button class="btn ghost" id="late">Simular retraso</button></div></div>`:'';
+  <p class="muted">Tu ubicación se comparte en vivo hasta que toques «Yegué». En este prototipo el envío es simulado.</p>
+  <div class="row"><button class="btn" id="arrived">Yegué</button><button class="btn ghost" id="late">Simular retraso</button></div></div>`:'';
  if(S.trip)tripTick();
  $('#near').innerHTML=[['Comisaría del sector','450 m'],['Serenazgo del distrito','Central 24 h'],['Hospital más cercano','1,2 km'],['Centro Emergencia Mujer','2 km']].map(([n,d])=>`<div class="card place"><div><h3>${n}</h3><div class="muted">${d} · datos de ejemplo</div></div><a href="#">Llamar</a></div>`).join('');
  $('#clist').innerHTML=S.contacts.length?S.contacts.map((c,i)=>`<div class="card place"><div><h3>${esc(c.n)}</h3><div class="muted">${esc(c.p)}${i==0?' · recibe la llamada':''}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="chip" data-pr="${i}" aria-pressed="${!!c.pr}">${c.pr?'★':'☆'} Prioridad</button><button class="chip" data-del="${i}">Quitar</button></div></div>`).join(''):'<p class="muted">Agrega al menos un contacto para que el SOS funcione.</p>';
@@ -404,7 +410,7 @@ let pick=null;
 function startTrip(){
  const L=R[S.route+'L'],sec=Math.round(L/SPEED[S.mode]),to=prio().map(c=>c.n),[lat,lng]=ME().map(v=>v.toFixed(5));
  const eta=clock(new Date(Date.now()+sec*1000));
- const msg=`Hola, soy Camila. Voy ${S.mode=='run'?'corriendo':'caminando'} de ${S.fromName} a ${S.destName}. Llego aprox. a las ${eta}, sigue mi ubicación en vivo: https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng} (enviado automáticamente por Llegué)`;
+ const msg=`Hola, soy Camila. Voy ${S.mode=='run'?'corriendo':'caminando'} de ${S.fromName} a ${S.destName}. Llego aprox. a las ${eta}, sigue mi ubicación en vivo: https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng} (enviado automáticamente por Yegué)`;
  S.trip={t0:performance.now(),D:60000,L,sec,f:0,pos:ME(),eta,to,at:clock(new Date()),msg};
  render();fitRoute();animateWalk();
  toast(to.length?`WhatsApp enviado a ${nameList(to)} con tu ubicación`:'Trayecto iniciado');
@@ -412,7 +418,7 @@ function startTrip(){
 function tripTick(){
  const T=S.trip;if(!T)return;const e=$('#tripEta'),s=$('#tripSub'),b=$('#tripBar');if(!e)return;
  const left=Math.max(0,Math.round(T.sec*(1-T.f))),m=Math.floor(left/60),sc=left%60;
- if(T.f>=1){e.textContent='Llegaste a tu destino';s.textContent='Toca «Llegué» para avisar a tus contactos.'}
+ if(T.f>=1){e.textContent='Llegaste a tu destino';s.textContent='Toca «Yegué» para avisar a tus contactos.'}
  else{e.textContent=`Llegas en ${m?m+' min ':''}${sc} s`;s.textContent=`Faltan ${Math.round(T.L*(1-T.f))} m · llegada aprox. ${T.eta} · simulación acelerada`}
  if(b)b.style.width=(T.f*100).toFixed(1)+'%';
 }
@@ -423,7 +429,7 @@ function animateWalk(){const T=S.trip,p=R[S.route].map(i=>P[i]);const seg=[];let
   for(const k of[1,2])MAPS[k]?.me.setLatLng(T.pos);
   if(t-last>250||f>=1){last=t;tripTick()}
   if(f<1)requestAnimationFrame(step)})(performance.now())}
-function okSheet(){let n=30;sheet(`<h2>¿Estás bien?</h2><p class="muted">Ya pasó tu hora estimada de llegada. Si no respondes, Llegué enviará la alerta SOS a tus contactos.</p><p class="count" style="color:#C2185B;font-size:64px" id="okc">30</p><div class="row"><button class="btn" id="fine">Estoy bien</button><button class="btn dark" id="help">Necesito ayuda</button></div>`);
+function okSheet(){let n=30;sheet(`<h2>¿Estás bien?</h2><p class="muted">Ya pasó tu hora estimada de llegada. Si no respondes, Yegué enviará la alerta SOS a tus contactos.</p><p class="count" style="color:#C2185B;font-size:64px" id="okc">30</p><div class="row"><button class="btn" id="fine">Estoy bien</button><button class="btn dark" id="help">Necesito ayuda</button></div>`);
  const tick=setInterval(()=>{const e=$('#okc');if(!e||!$('#sheet').classList.contains('on')){clearInterval(tick);return}n--;e.textContent=n;if(n<=0){clearInterval(tick);closeSheet();sos()}},1000)}
 
 /* ---------- live recording ---------- */
@@ -512,7 +518,7 @@ async function runSos(id){
  const time=()=>new Date().toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'});
  const [lat,lng]=curPos().map(v=>v.toFixed(5));
  const steps=[S.opts.loc&&['loc','Ubicación exacta','Buscando…'],S.opts.audio&&['audio','Audio en vivo','Grabando en vivo…'],S.opts.wa&&['wa','WhatsApp a '+names,'Esperando los primeros 10 s de audio'],S.opts.call&&['call','Llamando a '+S.contacts[0].n,'En espera']].filter(Boolean);
- A.innerHTML=`<span class="badge${REC.on?' live':''}">${REC.on?'En vivo':'Simulación'}</span><h2 style="color:#fff;font-size:26px;margin:14px 0 4px">Alerta SOS activa</h2><p style="color:#D9CCE6;margin:0 0 8px">Mantén la calma. Llegué está avisando a tus contactos.</p>${steps.map(([k,t,s])=>`<div class="step" id="st-${k}"><span class="mark">·</span><div style="flex:1"><b>${esc(t)}</b><span id="sx-${k}">${esc(s)}</span><div id="sy-${k}">${k=='audio'?recBox():''}</div></div></div>`).join('')}<div style="margin-top:auto;padding-top:16px"><a class="btn" href="tel:105" style="background:#C2185B">Llamar al 105</a><button class="btn ghost" id="stop" style="margin-top:10px">Terminar alerta</button></div>`;
+ A.innerHTML=`<span class="badge${REC.on?' live':''}">${REC.on?'En vivo':'Simulación'}</span><h2 style="color:#fff;font-size:26px;margin:14px 0 4px">Alerta SOS activa</h2><p style="color:#D9CCE6;margin:0 0 8px">Mantén la calma. Yegué está avisando a tus contactos.</p>${steps.map(([k,t,s])=>`<div class="step" id="st-${k}"><span class="mark">·</span><div style="flex:1"><b>${esc(t)}</b><span id="sx-${k}">${esc(s)}</span><div id="sy-${k}">${k=='audio'?recBox():''}</div></div></div>`).join('')}<div style="margin-top:auto;padding-top:16px"><a class="btn" href="tel:105" style="background:#C2185B">Llamar al 105</a><button class="btn ghost" id="stop" style="margin-top:10px">Terminar alerta</button></div>`;
  updRec();
  const go=k=>{const e=$('#st-'+k);if(e)e.className='step go'},ok=(k,t)=>{const e=$('#st-'+k);if(e){e.className='step ok';e.querySelector('.mark').textContent='✓';$('#sx-'+k).textContent=t}};
  if(S.opts.audio)go('audio');
@@ -521,7 +527,7 @@ async function runSos(id){
   if(S.opts.audio){while(REC.on&&Date.now()-REC.t0<10000){await sleep(300);if(id!=run)return}}
   await sleep(500);if(id!=run)return;
   const heard=(REC.text+' '+(REC.partial||'')).trim();
-  const msg=`ALERTA de Camila (Llegué): necesito ayuda. Mi ubicación a las ${time()}: https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng} .${S.opts.audio?` Estoy grabando audio en vivo.${heard?` Se escucha: "${heard.slice(-160)}"`:''}`:''} Enviado automáticamente por Llegué.`;
+  const msg=`ALERTA de Camila (Yegué): necesito ayuda. Mi ubicación a las ${time()}: https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng} .${S.opts.audio?` Estoy grabando audio en vivo.${heard?` Se escucha: "${heard.slice(-160)}"`:''}`:''} Enviado automáticamente por Yegué.`;
   ok('wa','Mensaje con ubicación'+(S.opts.audio?' y audio en vivo':'')+', listo para '+names);
   $('#sy-wa').innerHTML=`<div class="bubble">${esc(msg)}</div><a class="btn ghost" style="margin-top:8px;min-height:44px;padding:11px" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Ver mensaje de prueba en WhatsApp</a>`}
  if(S.opts.call){go('call');for(let s=0;s<=4;s++){$('#sx-call').textContent=`Llamando a ${S.contacts[0].n}… 0:0${s}`;await sleep(1000);if(id!=run)return}ok('call',`Llamada conectada con ${S.contacts[0].n} (simulada)`)}
@@ -550,7 +556,7 @@ $('#app').addEventListener('click',e=>{
  if(x=t.closest('[data-r]')){S.route=x.dataset.r;render();return}
  if(x=t.closest('[data-mode]')){S.mode=x.dataset.mode;S.route='safe';render();return}
  if(t.id=='go'){startTrip();return}
- if(t.id=='arrived'){S.trip=null;render();toast(`${nameList(prio().map(c=>c.n))||'Tus contactos'} recibieron por WhatsApp: “Llegué” (simulado)`);return}
+ if(t.id=='arrived'){S.trip=null;render();toast(`${nameList(prio().map(c=>c.n))||'Tus contactos'} recibieron por WhatsApp: “Yegué” (simulado)`);return}
  if(x=t.closest('[data-pr]')){const c=S.contacts[+x.dataset.pr];c.pr=!c.pr;render();return}
  if(t.id=='late'){okSheet();return}
  if(t.id=='fine'){closeSheet();toast('Perfecto. Seguimos acompañándote.');return}
