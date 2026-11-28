@@ -80,6 +80,21 @@ nav button[aria-current=page]{color:#6D28D9;font-weight:700;background:#F3ECFA}
 .rec audio{width:100%;margin-top:8px;height:38px}
 .minibtn{margin-top:8px;border:0;border-radius:12px;background:#EFE7F7;color:#4C1D95;font-weight:700;padding:9px 12px;cursor:pointer;width:100%}
 .recsheet .rec{background:#2A1638;color:#fff}
+/* origin / destination */
+.od{background:#fff;border:1.5px solid #E4D8F1;border-radius:18px;padding:10px 14px;margin:4px 0 10px;display:grid;gap:2px;position:relative}
+.od div{display:grid;grid-template-columns:18px 1fr;column-gap:10px;align-items:center}
+.od i{width:12px;height:12px;border-radius:50%;justify-self:center;grid-row:span 2}
+.od i.o{background:#6D28D9;box-shadow:0 0 0 3px #6D28D933}
+.od i.d{background:#2A1638;border-radius:3px}
+.od span{font-size:12px;color:#7A6A86;line-height:1.2}
+.od b{font-size:15px;line-height:1.25}
+.od .line{position:absolute;left:22px;top:30px;bottom:30px;border-left:2px dotted #C9B8E0}
+.eta{font-size:20px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:3px;background:#EFE7F7;overflow:hidden;margin:6px 0 10px}
+.bar i{display:block;height:100%;width:0;background:#6D28D9;border-radius:3px}
+.wa{background:#F1FBEC;border:1.5px solid #CDEBC0;border-radius:16px;padding:10px 12px;margin:10px 0}
+.wa b{display:block;color:#1E6B2E;font-size:14px}
+.wa .bubble{margin-top:6px}
 /* map */
 .mapwrap{position:relative;isolation:isolate;border-radius:22px;overflow:hidden;border:1px solid #E2DCD2;background:#F3F1EC}
 .lmap{height:330px;background:#F3F1EC}
@@ -151,7 +166,8 @@ nav button[aria-current=page]{color:#6D28D9;font-weight:700;background:#F3ECFA}
    <p class="muted">Toca un punto para ver qué pasó. Arrastra y pellizca para moverte por el mapa. Los reportes son anónimos y describen lugares, nunca personas.</p>
   </section>
   <section class="screen" id="s-ruta" aria-label="Ruta">
-   <h2 id="destTitle">A: Paradero Av. Alfonso Ugarte</h2>
+   <h2>Tu ruta</h2>
+   <div class="od"><span class="line"></span><div><i class="o"></i><span>Desde · tu ubicación</span><b id="odFrom">…</b></div><div style="margin-top:8px"><i class="d"></i><span>Hasta</span><b id="odTo">…</b></div></div>
    <div class="mapwrap">
     <div class="lmap" id="map2"></div><div class="loading" id="load2">Cargando mapa…</div>
     <div class="mctl"><div class="zoom"><button data-z="2:in" aria-label="Acercar">+</button><button data-z="2:out" aria-label="Alejar">−</button></div><button data-z="2:me" aria-label="Ver toda la ruta">◎</button></div>
@@ -217,7 +233,7 @@ const RISK={lugar:2,riesgo:3.5,violencia:5};
 const BANDS=[['manana','Mañana'],['tarde','Tarde'],['noche','Noche']];
 const hr=new Date().getHours();
 const S={band:hr>=5&&hr<12?'manana':hr<19&&hr>=12?'tarde':'noche',route:'safe',trip:null,reports:[],
- contacts:[{n:'Mamá',p:'+51 9•• ••• 214'},{n:'Andrea (amiga)',p:'+51 9•• ••• 587'}],
+ contacts:[{n:'Mamá',p:'+51 9•• ••• 214',pr:true},{n:'Andrea (amiga)',p:'+51 9•• ••• 587',pr:true}],
  opts:{loc:true,audio:true,wa:true,call:true},destName:'Paradero Av. Alfonso Ugarte'};
 
 /* ---------- geometry + street graph (real OpenStreetMap data) ---------- */
@@ -247,6 +263,12 @@ const nearPath=(r,p)=>{for(let i=1;i<p.length;i++)if(segDist(r.p,P[p[i-1]],P[p[i
 
 let ORIG=snap(-12.0492,-77.0400),DEST=snap(-12.0441,-77.0429);
 const ME=()=>LL[ORIG];
+const curPos=()=>S.trip?.pos||ME();
+/* name of the closest named street to a point of the graph */
+function streetAt(i){const p=P[i];let bn='',bd=Infinity;for(const r of DATA.roads){if(!r.n)continue;for(let j=1;j<r.c.length;j++){const d=segDist(p,xy(...r.c[j-1]),xy(...r.c[j]));if(d<bd){bd=d;bn=r.n}}}return bn}
+const prio=()=>{const p=S.contacts.filter(c=>c.pr);return p.length?p:S.contacts};
+const nameList=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+const clock=d=>d.toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'});
 const R={};
 function computeRoutes(){
  R.fast=dijkstra(ORIG,DEST,(u,v,l)=>l)||[ORIG];
@@ -312,7 +334,7 @@ function drawReports(M){
 const stopIcon=n=>L.divIcon({className:'',iconSize:[0,0],html:`<div class="stop"><i>P</i><b>${esc(n)}</b></div>`});
 function drawMaps(){
  const M1=MAPS[1],M2=MAPS[2];if(!M1)return;
- for(const M of[M1,M2]){M.dyn.clearLayers();M.me.setLatLng(ME())}
+ for(const M of[M1,M2]){M.dyn.clearLayers();M.me.setLatLng(curPos())}
  drawReports(M1);
  L.marker(LL[DEST],{interactive:false,keyboard:false,icon:stopIcon('Paradero')}).addTo(M1.dyn);
  const ll=p=>p.map(i=>LL[i]);
@@ -324,7 +346,6 @@ function drawMaps(){
  draw(o,false);draw(sel,true);
  drawReports(M2);
  L.marker(LL[DEST],{interactive:false,keyboard:false,icon:stopIcon(S.destName.replace(/^Paradero /,''))}).addTo(M2.dyn);
- if(S.trip)M2.walker=L.marker(ME(),{interactive:false,keyboard:false,zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="me" style="background:#C2185B"></div>'})}).addTo(M2.dyn);
 }
 function fitRoute(){const M=MAPS[2];if(!M)return;requestAnimationFrame(()=>{M.m.invalidateSize();M.m.fitBounds(L.latLngBounds(R.fast.concat(R.safe).map(i=>LL[i])),{padding:[30,30],maxZoom:18,animate:false})})}
 
@@ -333,16 +354,20 @@ const mins=l=>Math.max(1,Math.round(l/75));
 function render(){
  $('#bands').innerHTML=BANDS.map(([k,l])=>`<button class="chip" data-b="${k}" aria-pressed="${S.band==k}">${l}</button>`).join('');
  computeRoutes();drawMaps();
- $('#destTitle').textContent='A: '+S.destName;
+ if(!S.fromName)S.fromName=shortName(streetAt(ORIG)||'Tu ubicación');
+ $('#odFrom').textContent=S.fromName;$('#odTo').textContent=S.destName;
  const band=BANDS.find(b=>b[0]==S.band)[1].toLowerCase();
  const same=R.fast.join()==R.safe.join();
  const rows=same?[['safe','Ruta recomendada','La más rápida también es la más segura a esta hora',R.safeL,R.safeN,'#6D28D9']]:[['safe','Recomendada por Llegué','',R.safeL,R.safeN,'#6D28D9'],['fast','Más rápida','',R.fastL,R.fastN,'#7E7389']];
  if(same)S.route='safe';
  $('#routes').innerHTML=S.trip?'':rows.map(([k,t,x,l,n,c])=>`<button class="card route" data-r="${k}" aria-pressed="${S.route==k}"><span class="swatch" style="background:${c}"></span><span><b>${t}</b><br><span class="muted">${mins(l)} min · ${Math.round(l)} m · ${n} ${n==1?'reporte':'reportes'} cerca a esta hora (${band})${x?'<br>'+x:''}</span></span></button>`).join('')+`<button class="btn" id="go">Iniciar trayecto</button>`;
- $('#trip').innerHTML=S.trip?`<div class="card"><h3>Trayecto en curso</h3><p class="muted">${esc(S.contacts.map(c=>c.n).join(' y ')||'Sin contactos')} ven tu ubicación en vivo hasta que llegues. Llegada estimada: ${S.trip.eta}.</p>
+ $('#trip').innerHTML=S.trip?`<div class="card"><h3>Trayecto en curso</h3><p class="eta" id="tripEta"></p><p class="muted" id="tripSub" style="margin:0"></p><div class="bar"><i id="tripBar"></i></div>
+  ${S.trip.to.length?`<div class="wa"><b>✓ WhatsApp enviado automáticamente</b><span class="muted">A ${esc(nameList(S.trip.to))} (contactos prioritarios) · ${S.trip.at}</span><div class="bubble">${esc(S.trip.msg)}</div><a class="btn ghost" style="margin-top:8px;min-height:44px;padding:11px" href="https://wa.me/?text=${encodeURIComponent(S.trip.msg)}" target="_blank" rel="noopener">Ver el mensaje en WhatsApp</a></div>`:'<p class="muted">Agrega contactos para que reciban tu ubicación.</p>'}
+  <p class="muted">Tu ubicación se comparte en vivo hasta que toques «Llegué». En este prototipo el envío es simulado.</p>
   <div class="row"><button class="btn" id="arrived">Llegué</button><button class="btn ghost" id="late">Simular retraso</button></div></div>`:'';
+ if(S.trip)tripTick();
  $('#near').innerHTML=[['Comisaría del sector','450 m'],['Serenazgo del distrito','Central 24 h'],['Hospital más cercano','1,2 km'],['Centro Emergencia Mujer','2 km']].map(([n,d])=>`<div class="card place"><div><h3>${n}</h3><div class="muted">${d} · datos de ejemplo</div></div><a href="#">Llamar</a></div>`).join('');
- $('#clist').innerHTML=S.contacts.length?S.contacts.map((c,i)=>`<div class="card place"><div><h3>${esc(c.n)}</h3><div class="muted">${esc(c.p)}${i==0?' · recibe la llamada':''}</div></div><button class="chip" data-del="${i}">Quitar</button></div>`).join(''):'<p class="muted">Agrega al menos un contacto para que el SOS funcione.</p>';
+ $('#clist').innerHTML=S.contacts.length?S.contacts.map((c,i)=>`<div class="card place"><div><h3>${esc(c.n)}</h3><div class="muted">${esc(c.p)}${i==0?' · recibe la llamada':''}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="chip" data-pr="${i}" aria-pressed="${!!c.pr}">${c.pr?'★':'☆'} Prioridad</button><button class="chip" data-del="${i}">Quitar</button></div></div>`).join(''):'<p class="muted">Agrega al menos un contacto para que el SOS funcione.</p>';
  $('#opts').innerHTML=[['loc','Enviar mi ubicación exacta'],['audio','Grabar audio en vivo (con transcripción)'],['wa','Mandar mensaje por WhatsApp'],['call','Llamar a mi primer contacto']].map(([k,l])=>`<label class="opt"><input type="checkbox" id="opt-${k}" data-o="${k}" ${S.opts[k]?'checked':''}>${l}</label>`).join('');
 }
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
@@ -353,9 +378,29 @@ function closeSheet(){$('#sheet').classList.remove('on')}
 function pinSheet(i){const r=S.reports[i];sheet(`<p class="grp" style="color:${COL[r.g]}">${GRP[r.g].toUpperCase()}</p><h2>${esc(r.c)}</h2><p class="muted">Reportado ${r.n} ${r.n==1?'vez':'veces'} · horario: ${r.b.map(x=>BANDS.find(b=>b[0]==x)[1].toLowerCase()).join(', ')}</p><p><b>¿Sigue pasando?</b></p><div class="row"><button class="btn" data-still="${i}">Sí</button><button class="btn ghost" data-gone="${i}">Ya no</button></div>`)}
 function reportSheet(){sheet(`<h2>¿Qué pasó?</h2><p class="muted">Se marca en tu ubicación actual. Es anónimo: describe el lugar y lo que pasó, nunca cómo se ve una persona.</p>${Object.keys(CATS).map(g=>`<p class="grp" style="color:${COL[g]}">${GRP[g].toUpperCase()}</p><div class="chips">${CATS[g].map(c=>`<button class="chip" data-cat="${esc(c)}" data-g="${g}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>`).join('')}<textarea id="note" rows="2" placeholder="Nota opcional (sin nombres)"></textarea><button class="btn" id="send" style="margin-top:12px" disabled>Enviar reporte anónimo</button><button class="btn ghost" id="cancel" style="margin-top:8px">Cancelar</button>`)}
 let pick=null;
-function startTrip(){const d=new Date(Date.now()+mins(R[S.route+'L'])*60000);S.trip={eta:d.toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'})};render();animateWalk();toast('Tus contactos ya pueden ver tu trayecto (simulado)')}
-function animateWalk(){const p=R[S.route].map(i=>P[i]);const seg=[];let tot=0;for(let i=1;i<p.length;i++){const l=d2(p[i-1],p[i]);seg.push(l);tot+=l}const t0=performance.now(),D=15000;
- (function step(t){if(!S.trip||!MAPS[2]?.walker)return;let d=Math.min(1,(t-t0)/D)*tot,i=0;while(i<seg.length-1&&d>seg[i]){d-=seg[i];i++}const f=seg[i]?d/seg[i]:1,a=p[i],b=p[i+1]||a;MAPS[2].walker.setLatLng(toLL(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f));if(t-t0<D)requestAnimationFrame(step)})(t0)}
+/* trip: the purple "you" dot walks the chosen route; 1 minute of demo stands for the whole walk */
+function startTrip(){
+ const L=R[S.route+'L'],sec=Math.round(L/1.25),to=prio().map(c=>c.n),[lat,lng]=ME().map(v=>v.toFixed(5));
+ const eta=clock(new Date(Date.now()+sec*1000));
+ const msg=`Hola, soy Camila. Voy caminando de ${S.fromName} a ${S.destName}. Llego aprox. a las ${eta}, sigue mi ubicación en vivo: https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng} (enviado automáticamente por Llegué)`;
+ S.trip={t0:performance.now(),D:60000,L,sec,f:0,pos:ME(),eta,to,at:clock(new Date()),msg};
+ render();fitRoute();animateWalk();
+ toast(to.length?`WhatsApp enviado a ${nameList(to)} con tu ubicación`:'Trayecto iniciado');
+}
+function tripTick(){
+ const T=S.trip;if(!T)return;const e=$('#tripEta'),s=$('#tripSub'),b=$('#tripBar');if(!e)return;
+ const left=Math.max(0,Math.round(T.sec*(1-T.f))),m=Math.floor(left/60),sc=left%60;
+ if(T.f>=1){e.textContent='Llegaste a tu destino';s.textContent='Toca «Llegué» para avisar a tus contactos.'}
+ else{e.textContent=`Llegas en ${m?m+' min ':''}${sc} s`;s.textContent=`Faltan ${Math.round(T.L*(1-T.f))} m · llegada aprox. ${T.eta} · simulación acelerada`}
+ if(b)b.style.width=(T.f*100).toFixed(1)+'%';
+}
+function animateWalk(){const T=S.trip,p=R[S.route].map(i=>P[i]);const seg=[];let tot=0;for(let i=1;i<p.length;i++){const l=d2(p[i-1],p[i]);seg.push(l);tot+=l}
+ let last=0;
+ (function step(t){if(S.trip!==T)return;const f=Math.min(1,(t-T.t0)/T.D);let d=f*tot,i=0;while(i<seg.length-1&&d>seg[i]){d-=seg[i];i++}const g=seg[i]?d/seg[i]:1,a=p[i],b=p[i+1]||a;
+  T.f=f;T.pos=toLL(a[0]+(b[0]-a[0])*g,a[1]+(b[1]-a[1])*g);
+  for(const k of[1,2])MAPS[k]?.me.setLatLng(T.pos);
+  if(t-last>250||f>=1){last=t;tripTick()}
+  if(f<1)requestAnimationFrame(step)})(performance.now())}
 function okSheet(){let n=30;sheet(`<h2>¿Estás bien?</h2><p class="muted">Ya pasó tu hora estimada de llegada. Si no respondes, Llegué enviará la alerta SOS a tus contactos.</p><p class="count" style="color:#C2185B;font-size:64px" id="okc">30</p><div class="row"><button class="btn" id="fine">Estoy bien</button><button class="btn dark" id="help">Necesito ayuda</button></div>`);
  const tick=setInterval(()=>{const e=$('#okc');if(!e||!$('#sheet').classList.contains('on')){clearInterval(tick);return}n--;e.textContent=n;if(n<=0){clearInterval(tick);closeSheet();sos()}},1000)}
 
@@ -443,7 +488,7 @@ async function runSos(id){
  A.dataset.phase='live';
  const names=S.contacts.map(c=>c.n).join(' y ');
  const time=()=>new Date().toLocaleTimeString('es-PE',{hour:'numeric',minute:'2-digit'});
- const [lat,lng]=ME().map(v=>v.toFixed(5));
+ const [lat,lng]=curPos().map(v=>v.toFixed(5));
  const steps=[S.opts.loc&&['loc','Ubicación exacta','Buscando…'],S.opts.audio&&['audio','Audio en vivo','Grabando en vivo…'],S.opts.wa&&['wa','WhatsApp a '+names,'Esperando los primeros 10 s de audio'],S.opts.call&&['call','Llamando a '+S.contacts[0].n,'En espera']].filter(Boolean);
  A.innerHTML=`<span class="badge${REC.on?' live':''}">${REC.on?'En vivo':'Simulación'}</span><h2 style="color:#fff;font-size:26px;margin:14px 0 4px">Alerta SOS activa</h2><p style="color:#D9CCE6;margin:0 0 8px">Mantén la calma. Llegué está avisando a tus contactos.</p>${steps.map(([k,t,s])=>`<div class="step" id="st-${k}"><span class="mark">·</span><div style="flex:1"><b>${esc(t)}</b><span id="sx-${k}">${esc(s)}</span><div id="sy-${k}">${k=='audio'?recBox():''}</div></div></div>`).join('')}<div style="margin-top:auto;padding-top:16px"><a class="btn" href="tel:105" style="background:#C2185B">Llamar al 105</a><button class="btn ghost" id="stop" style="margin-top:10px">Terminar alerta</button></div>`;
  updRec();
@@ -482,7 +527,8 @@ $('#app').addEventListener('click',e=>{
  if(x=t.closest('[data-b]')){S.band=x.dataset.b;render();return}
  if(x=t.closest('[data-r]')){S.route=x.dataset.r;render();return}
  if(t.id=='go'){startTrip();return}
- if(t.id=='arrived'){S.trip=null;render();toast(`${S.contacts.map(c=>c.n).join(' y ')||'Tus contactos'} recibieron: “Llegué” (simulado)`);return}
+ if(t.id=='arrived'){S.trip=null;render();toast(`${nameList(prio().map(c=>c.n))||'Tus contactos'} recibieron por WhatsApp: “Llegué” (simulado)`);return}
+ if(x=t.closest('[data-pr]')){const c=S.contacts[+x.dataset.pr];c.pr=!c.pr;render();return}
  if(t.id=='late'){okSheet();return}
  if(t.id=='fine'){closeSheet();toast('Perfecto. Seguimos acompañándote.');return}
  if(t.id=='help'){closeSheet();sos();return}
@@ -495,14 +541,14 @@ $('#app').addEventListener('click',e=>{
  if(x=t.closest('[data-del]')){S.contacts.splice(+x.dataset.del,1);render();return}
 });
 $('#app').addEventListener('change',e=>{const k=e.target.dataset.o;if(k)S.opts[k]=e.target.checked});
-$('#cform').addEventListener('submit',e=>{e.preventDefault();const n=$('#cn').value.trim(),p=$('#cp').value.trim();if(!n||!p)return;S.contacts.push({n,p});$('#cn').value='';$('#cp').value='';render();toast('Contacto agregado')});
+$('#cform').addEventListener('submit',e=>{e.preventDefault();const n=$('#cn').value.trim(),p=$('#cp').value.trim();if(!n||!p)return;S.contacts.push({n,p,pr:true});$('#cn').value='';$('#cp').value='';render();toast('Contacto agregado')});
 
 seedReports();
 if(window.L){
  const M1=buildMap('map1',1);
  M1.m.fitBounds(L.latLngBounds([ME()].concat(S.reports.slice(0,3).map(r=>r.ll))),{padding:[40,40],maxZoom:17.5});
  const M2=buildMap('map2',2);
- M2.m.on('click',e=>{if(S.trip)return;DEST=snap(e.latlng.lat,e.latlng.lng);S.destName='Punto elegido en el mapa';S.route='safe';render();fitRoute()});
+ M2.m.on('click',e=>{if(S.trip)return;DEST=snap(e.latlng.lat,e.latlng.lng);const st=streetAt(DEST);S.destName=st?shortName(st):'Punto elegido en el mapa';S.route='safe';render();fitRoute()});
 }else{['load1','load2'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent='No se pudo cargar el mapa. Revisa tu conexión.'})}
 render();show('mapa');
 }
